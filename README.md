@@ -7,6 +7,8 @@ A modern web application for creating beautiful photo mosaics from multiple imag
 ![React](https://img.shields.io/badge/React-18-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-green)
 
+**Demo:** [https://compilatie.hodc.nl/](https://compilatie.hodc.nl/)
+
 ## Features
 
 - 🖼️ **Drag & Drop Upload** - Easy image upload with drag and drop support
@@ -53,7 +55,8 @@ photo-mosaic/
 
 1. **Clone or navigate to the project directory:**
    ```bash
-   cd /Users/pieter/.openclaw/workspace/photo-mosaic
+   git clone git@github.com:theijssenp/photo-mosaic.git
+   cd photo-mosaic
    ```
 
 2. **Install backend dependencies:**
