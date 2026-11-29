@@ -43,6 +43,43 @@ const serveStatic =
   process.env.NODE_ENV === 'production' ||
   (fromSystemd && !args.includes('--dev'))
 
+// API-paden die naar de FastAPI-backend (8766) moeten.
+// Zelfde set als de Vite-proxy in vite.config.js.
+const API_PATHS = ['/upload', '/generate', '/download', '/health', '/mosaics']
+const BACKEND = process.env.BACKEND_URL || 'http://127.0.0.1:8766'
+
+// ---------------------------------------------------------------------------
+// Proxy naar de FastAPI-backend
+// ---------------------------------------------------------------------------
+function proxyToBackend(req, res, urlPath) {
+  const target = new URL(BACKEND + urlPath)
+  const opts = {
+    protocol: target.protocol,
+    hostname: target.hostname,
+    port: target.port,
+    method: req.method,
+    path: target.pathname + target.search,
+    headers: { ...req.headers, host: target.host },
+  }
+
+  const upstream = http.request(opts, (upRes) => {
+    res.writeHead(upRes.statusCode || 502, upRes.headers)
+    upRes.pipe(res)
+  })
+
+  upstream.on('error', (err) => {
+    console.error('[dev-server] backend-fout ' + urlPath + ': ' + err.message)
+    if (!res.headersSent) {
+      res.writeHead(502, { 'Content-Type': 'application/json' })
+    }
+    res.end(
+      JSON.stringify({ detail: 'Backend niet bereikbaar (502)' })
+    )
+  })
+
+  req.pipe(upstream)
+}
+
 // ---------------------------------------------------------------------------
 // Modus 1: statische productie-server
 // ---------------------------------------------------------------------------
@@ -83,6 +120,15 @@ function startStaticServer() {
     } catch {
       res.writeHead(400).end('Bad Request')
       return
+    }
+
+    // API-routes doorproxyen naar de FastAPI-backend.
+    // Onder de Vite dev-server deed vite.config.js dit; de statische
+    // server moet dat zelf doen, anders valt /upload & /generate weg.
+    // LET OP: dit MOET vóór de trailing-slash-normalisatie hieronder,
+    // anders zou '/upload/' naar '/upload/index.html' worden.
+    if (API_PATHS.some((p) => urlPath === p || urlPath.startsWith(p + '/'))) {
+      return proxyToBackend(req, res, urlPath)
     }
 
     if (urlPath.endsWith('/')) urlPath += 'index.html'
