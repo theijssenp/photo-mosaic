@@ -6,7 +6,11 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 8767,
-    host: true,
+    // NIET op 'true'/0.0.0.0 zetten: een Vite dev-server op alle interfaces
+    // is vanaf het internet exploiteerbaar (CVE-2025-31125/32395/31486 ->
+    // RCE). Alleen lokaal + via de Apache-proxy bereikbaar.
+    host: '127.0.0.1',
+    allowedHosts: [],
     proxy: {
       '/upload': {
         target: 'http://localhost:8766',

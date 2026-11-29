@@ -4,7 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node dev-server.js",
+    "dev:unsafe": "vite",
+    "serve": "node dev-server.js --serve",
     "build": "vite build",
     "preview": "vite preview"
   },

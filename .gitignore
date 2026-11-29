@@ -12,3 +12,8 @@ backend/output/
 
 # OS
 .DS_Store
+# Productie-build (artefact, niet bron)
+frontend/dist/
+
+# Oude venv-backup
+backend/venv-py312.bak/
