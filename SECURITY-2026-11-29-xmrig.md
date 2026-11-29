@@ -94,13 +94,70 @@ eventuele restanten in tmp/gcaches.
 ## Overige openstaande punten (los daarvan op)
 
 - `logrotate.service` faalt: "duplicate log entry for /var/log/cloud-init.log"
+  - OORZAAK: Ubuntu 26.04 levert via twee pakketten (`cloud-init` en
+    `cloud-init-base`) elk een logrotate-config voor dezelfde glob
+    `/var/log/cloud-init*.log`. logrotate slaat de tweede over -> de hele
+    service faalt elke nacht.
+  - FIX: `pkexec bash ~/scripts/fix-logrotate.sh` (dpkg-divert, overleeft
+    package-upgrades).
 - `apport-autoreport.service` faalt (niet urgent)
-- `elasticsearch` draait op 0.0.0.0:9201 (router blokkeert, maar niet ideaal)
+- ~~`elasticsearch` draait op 0.0.0.0:9201~~ — **VERKEERD GEINTERPRETEERD**.
+  Elasticsearch draait op 127.0.0.1:9200 en was nooit blootgesteld.
+  Op 9201 draait de **Logger Service** (Spring Boot, `~/hodc/logs`), met
+  MySQL-database `logs` eraan vast. Die luisterde wél op 0.0.0.0.
+  - FIX (toegepast, commit 34166f8): `server.address=127.0.0.1` in
+    `application.properties` + `application.properties.example`.
+    Bouw: `./gradlew bootJar`; unit herstart.
 - `sd-server` (Stable Diffusion) op 0.0.0.0:8095 — heeft API-key, maar check dit
+- `photo-mosaic-backend` (uvicorn) op 0.0.0.0:8766 — de Apache-vhost proxyt
+  `/api` ernaar. Kan ook op 127.0.0.1.
+- `bussie` (gtfs_processor) op 0.0.0.0:8900 — idem, Apache-vhost-proxy.
 - RAM: 29 GiB beschikbaar, swap 5/7 GiB gebruikt. De miner had 2 GiB in
   geheugen en ~800% CPU; dat is nu weg.
 - De cpu-performance.service is root-only (0600) — even kijken of die
   nog nodig is.
+
+## Nasleep: de API-proxy-breuk (stil, live in productie)
+
+Bij het omzetten van de dev-server naar de statische productie-build
+kwam een tweede bug boven: de Vite dev-server proxyt de API-paden
+(`/upload`, `/generate`, `/download`, `/health`, `/mosaics`) naar de
+FastAPI-backend via `server.proxy` in `vite.config.js`. De nieuwe
+statische server in `dev-server.js` deed dat niet.
+
+Gevolg: elk API-pad viel terug op de SPA-fallback en serveerde
+`index.html`. De pagina rendert prima, maar uploaden en genereren leveren
+niets op — een stille breuk zonder foutmelding.
+
+Bevestigd op de LIVE service:
+```
+POST http://127.0.0.1:8767/upload  ->  200 text/html  (index.html)
+POST http://127.0.0.1:8766/upload  ->  422 application/json  (echte API)
+```
+
+FIX (commit 74399f8): de statische server proxyt de API-paden nu zelf,
+vóór de trailing-slash-normalisatie (anders zou `/upload/` naar
+`/upload/index.html` normaliseren).
+
+Verificatie na fix:
+```
+GET  /health    -> {"status":"healthy","service":"photo-mosaic-api",...}
+GET  /mosaics   -> {"mosaics":[...]}
+POST /upload    -> 422 {"detail":[...]}   (geen files meegestuurd)
+GET  /          -> 200 text/html
+```
+
+## Git-push: deploy key vs. persoonlijke key
+
+`git push origin main` faalde met "Permission to theijssenp/photo-mosaic.git
+denied to deploy key". Oorzaak: `~/.ssh/id_ed25519` is een **deploy key
+voor de repo `bussie`**, niet voor photo-mosaic.
+
+Oplossing (per repo):
+```bash
+git config core.sshCommand "ssh -i ~/.ssh/id_ed25519_github -o IdentitiesOnly=yes"
+```
+Met die key pushen beide commits succesvol.
 
 ## Wat de aanvaller wel/niet kon
 
